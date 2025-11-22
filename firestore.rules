@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // 👈 Tu UID de admin
+    function isSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.uid == "lmaxiENjeqh0ZRLbOvjbalDnihqj";
+    }
+
+    // --- PUESTOS ----------------------------------------------------------
+    match /puestos/{slug} {
+
+      // Cualquiera puede leer la lista de puestos
+      allow read: if true;
+
+      // Solo tú (super admin) puedes crear / editar / borrar puestos
+      allow create, update, delete: if isSuperAdmin();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- PEDIDOS DE CADA PUESTO ------------------------------------------
+
+    // Función auxiliar: quién es dueño de qué slug (por ahora hardcodeado)
+    function isPanelOwner(slug) {
+      return isSignedIn() && (
+        isSuperAdmin() ||
+        (
+          // Yolis1 → yolis@redi.mx
+          slug == "Yolis1" &&
+          request.auth.uid == "RxrRE6Zx3yj49FunV3d1pqMushF7"
+        ) ||
+        (
+          // LasGueras1 → lasgueras@redi.mx
+          slug == "LasGueras1" &&
+          request.auth.uid == "ejqfh2YAN6vrp5ThRHEORid4ksOaj"
+        )
+      );
+    }
+
+    match /puestos/{slug}/pedidos/{pedidoId} {
+
+      // Público: solo pedidos visibles
+      allow read: if resource.data.visible == true || isPanelOwner(slug);
+
+      // Doña + super admin pueden crear / editar / borrar sus pedidos
+      allow write: if isPanelOwner(slug);
+    }
+
+    // Bloquear todo lo demás
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,22 @@
+[
+  { "id": "p1",  "codigo": "Carmen25",  "estado": "preparando", "nota": "sin crema",      "hora": "13:05" },
+  { "id": "p2",  "codigo": "Luis20",    "estado": "en-fila",     "nota": "",              "hora": "13:10" },
+  { "id": "p3",  "codigo": "Ana11",     "estado": "listo",       "nota": "para llevar",   "hora": "13:12" },
+  { "id": "p4",  "codigo": "Pedro01",   "estado": "en-fila",     "nota": "",              "hora": "13:13" },
+  { "id": "p5",  "codigo": "Martha77",  "estado": "preparando",  "nota": "sin salsa",     "hora": "13:14" },
+  { "id": "p6",  "codigo": "Chuy09",    "estado": "listo",       "nota": "",              "hora": "13:15" },
+  { "id": "p7",  "codigo": "Vale88",    "estado": "preparando",  "nota": "extra crema",   "hora": "13:16" },
+  { "id": "p8",  "codigo": "Abuela",    "estado": "en-fila",     "nota": "para mesa",     "hora": "13:17" },
+  { "id": "p9",  "codigo": "Juanito",   "estado": "listo",       "nota": "",              "hora": "13:18" },
+  { "id": "p10", "codigo": "Nena15",    "estado": "preparando",  "nota": "",              "hora": "13:19" },
+  { "id": "p11", "codigo": "Leo21",     "estado": "en-fila",     "nota": "",              "hora": "13:20" },
+  { "id": "p12", "codigo": "Checo",     "estado": "preparando",  "nota": "sin crema",     "hora": "13:21" },
+  { "id": "p13", "codigo": "Ceci44",    "estado": "listo",       "nota": "para llevar",   "hora": "13:22" },
+  { "id": "p14", "codigo": "Maestra",   "estado": "en-fila",     "nota": "",              "hora": "13:23" },
+  { "id": "p15", "codigo": "Oficina",   "estado": "preparando",  "nota": "varios platos", "hora": "13:24" },
+  { "id": "p16", "codigo": "Reparto",   "estado": "listo",       "nota": "entregar fuera","hora": "13:25" },
+  { "id": "p17", "codigo": "Toño",      "estado": "en-fila",     "nota": "",              "hora": "13:26" },
+  { "id": "p18", "codigo": "Lupita",    "estado": "preparando",  "nota": "",              "hora": "13:27" },
+  { "id": "p19", "codigo": "Mesa5",     "estado": "listo",       "nota": "",              "hora": "13:28" },
+  { "id": "p20", "codigo": "Mesa6",     "estado": "en-fila",     "nota": "",              "hora": "13:29" }
+]

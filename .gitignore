@@ -1,0 +1,88 @@
+###########################################################
+#   REDI - Gitignore principal
+#   Cubre Firebase, React (Vite), Functions y node_modules
+###########################################################
+
+# ----------------------------
+# Logs
+# ----------------------------
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+firebase-debug.log*
+firebase-debug.*.log*
+firestore-debug.log*
+
+# ----------------------------
+# Node modules (cualquier carpeta)
+# ----------------------------
+node_modules/
+functions/node_modules/
+redi-front/node_modules/
+
+# ----------------------------
+# Build / dist
+# ----------------------------
+redi-front/dist/
+redi-front/dist-ssr/
+redi-front/*.local
+
+# ----------------------------
+# Firebase cache & runtime
+# ----------------------------
+.firebase/
+.dataconnect/
+
+# ----------------------------
+# Environment variables
+# ----------------------------
+.env
+functions/.env
+
+# ----------------------------
+# Editors / OS files
+# ----------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Windows / misc
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ----------------------------
+# Coverage / temp
+# ----------------------------
+coverage/
+.nyc_output/
+lib-cov/
+.grunt/
+
+# Compiled binary addons
+build/Release/
+
+# npm pack files
+*.tgz
+
+# Optional caches
+.npm/
+.eslintcache/
+
+# REPL history
+.node_repl_history
+
+# Lock/wscript
+.lock-wscript
+pids
+*.pid
+*.seed
+*.pid.lock
