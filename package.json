@@ -1,0 +1,22 @@
+{
+  "name": "redi",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "emulators": "firebase emulators:start --import=emu-data --export-on-exit=emu-data"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kinetor1/redi.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/kinetor1/redi/issues"
+  },
+  "homepage": "https://github.com/kinetor1/redi#readme"
+}

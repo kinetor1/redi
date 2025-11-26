@@ -50,9 +50,11 @@
       "enabled": true,
       "port": 4000
     },
-        "auth": {
+    "auth": {
       "port": 9099
     },
+
     "singleProjectMode": true
+    
   }
 }

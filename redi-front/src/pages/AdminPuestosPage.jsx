@@ -7,11 +7,10 @@ import {
   crearPuesto,
   observarAuth,
   loginConEmail,
-  registrarUsuario,   // 👈 NUEVO
+  registrarUsuario,
+  obtenerRol,
+  asignarRolPanel
 } from "../firebaseClient";
-
-// 👇 UID del súper admin (tú)
-const SUPER_ADMIN_UID = "M3uCESuwQbhYW8ZLfoeKCuMX86Y8";
 
 function AdminPuestosPage() {
   const [slug, setSlug] = useState("");
@@ -24,36 +23,55 @@ function AdminPuestosPage() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPass, setLoginPass] = useState("");
   const [authError, setAuthError] = useState("");
+    const [emailPuesto, setEmailPuesto] = useState("");
+  const [passPuesto, setPassPuesto] = useState("");
+
+
+  const [rol, setRol] = useState(null);
+  const [cargandoRol, setCargandoRol] = useState(true);
 
   // --- Auth / permisos ---
   const [user, setUser] = useState(null);
   const [authListo, setAuthListo] = useState(false);
 
-  // --- Estado para crear usuario de panel ---
-  const [nuevoUserEmail, setNuevoUserEmail] = useState("");
-  const [nuevoUserPass, setNuevoUserPass] = useState("");
-  const [nuevoUserMsg, setNuevoUserMsg] = useState("");
-  const [nuevoUserError, setNuevoUserError] = useState("");
-  const [nuevoUserUid, setNuevoUserUid] = useState("");
 
-  // Escuchar sesión
+  // Escuchar sesión + rol
   useEffect(() => {
-    const unsub = observarAuth((u) => {
-      console.log("[AdminPuestosPage] auth user:", u?.uid);
-      setUser(u || null);
+    const unsub = observarAuth(async (u) => {
+      setUser(u);
+
+      if (u) {
+        setCargandoRol(true);
+        try {
+          const r = await obtenerRol(u.uid);
+          setRol(r);
+        } catch (err) {
+          console.error("[AdminPuestosPage] error al obtener rol", err);
+          setRol(null);
+        } finally {
+          setCargandoRol(false);
+        }
+      } else {
+        setRol(null);
+        setCargandoRol(false);
+      }
+
       setAuthListo(true);
     });
-    return () => unsub && unsub();
+
+    return () => unsub();
   }, []);
 
-  // Cargar lista de puestos existentes SOLO si es el súper admin
+  // Cargar lista de puestos existentes SOLO si es superAdmin
   useEffect(() => {
-    if (!authListo) return;
-    if (!user || user.uid !== SUPER_ADMIN_UID) {
+    if (!authListo || cargandoRol) return;
+
+    if (!user || !rol || rol.superAdmin !== true) {
       setCargando(false);
       return;
     }
 
+    setCargando(true);
     listarPuestos()
       .then((data) => {
         setPuestos(
@@ -69,7 +87,7 @@ function AdminPuestosPage() {
         setMensaje("Error al cargar puestos");
         setTimeout(() => setMensaje(""), 3000);
       });
-  }, [authListo, user]);
+  }, [authListo, cargandoRol, user, rol]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -84,22 +102,33 @@ function AdminPuestosPage() {
     }
   };
 
-  const handleCrear = async () => {
+    const handleCrear = async () => {
     const trimmedSlug = slug.trim();
     const trimmedNombre = nombre.trim();
+    const trimmedEmail = emailPuesto.trim();
+    const pass = passPuesto;
 
-    if (!trimmedSlug || !trimmedNombre || guardando) return;
+    if (!trimmedSlug || !trimmedNombre || !trimmedEmail || !pass || guardando)
+      return;
 
     try {
       setGuardando(true);
 
+      // 1) Crear usuario de Auth para el puesto
+      const u = await registrarUsuario(trimmedEmail, pass);
+      const nuevoUid = u.uid;
+
+      // 2) Asignar rol para que pueda ver sólo este puesto
+      await asignarRolPanel(nuevoUid, trimmedSlug);
+
+      // 3) Crear documento del puesto
       await crearPuesto({
         slug: trimmedSlug,
         nombre: trimmedNombre,
         descripcion: descripcion.trim(),
       });
 
-      // actualizar lista en memoria sin volver a llamar Firestore
+      // actualizar lista en memoria
       setPuestos((prev) => {
         const resto = prev.filter((p) => p.slug !== trimmedSlug);
         return [
@@ -112,14 +141,20 @@ function AdminPuestosPage() {
         ].sort((a, b) => (a.nombre || "").localeCompare(b.nombre || ""));
       });
 
+      // limpiar formulario
       setSlug("");
       setNombre("");
       setDescripcion("");
-      setMensaje("Puesto guardado ✔");
-      setTimeout(() => setMensaje(""), 2500);
+      setEmailPuesto("");
+      setPassPuesto("");
+
+      setMensaje(
+        `Puesto y usuario creados ✔  Email: ${trimmedEmail}`
+      );
+      setTimeout(() => setMensaje(""), 3500);
     } catch (err) {
-      console.error("[AdminPuestosPage] error al guardar puesto", err);
-      setMensaje("Error al guardar puesto");
+      console.error("[AdminPuestosPage] error al crear puesto+usuario", err);
+      setMensaje("Error al guardar puesto / usuario");
       setTimeout(() => setMensaje(""), 3000);
     } finally {
       setGuardando(false);
@@ -131,34 +166,10 @@ function AdminPuestosPage() {
     handleCrear();
   };
 
-  // --- Crear usuario de panel desde aquí ---
-  const handleCrearUsuarioPanel = async (e) => {
-    e.preventDefault();
-    setNuevoUserMsg("");
-    setNuevoUserError("");
-
-    const email = nuevoUserEmail.trim();
-    const pass = nuevoUserPass;
-
-    if (!email || !pass) {
-      setNuevoUserError("Pon email y password.");
-      return;
-    }
-
-    try {
-      const u = await registrarUsuario(email, pass);
-      setNuevoUserUid(u.uid);
-      setNuevoUserMsg(`Usuario creado. UID: ${u.uid}`);
-      setNuevoUserPass("");
-    } catch (err) {
-      console.error("[AdminPuestosPage] error al crear usuario panel", err);
-      setNuevoUserError("No se pudo crear el usuario (revisa email único y password).");
-    }
-  };
 
   // --- Pantallas según estado de auth ---
 
-  if (!authListo) {
+  if (!authListo || cargandoRol) {
     return (
       <div className="container">
         <div className="card-shell">
@@ -208,7 +219,7 @@ function AdminPuestosPage() {
     );
   }
 
-  if (user.uid !== SUPER_ADMIN_UID) {
+  if (!rol || rol.superAdmin !== true) {
     return (
       <div className="container">
         <div className="card-shell">
@@ -219,6 +230,12 @@ function AdminPuestosPage() {
           <p className="no-results">
             UID actual: <code>{user.uid}</code>
           </p>
+          <p className="no-results">
+            Rol:{" "}
+            <code>
+              {rol ? JSON.stringify(rol) : "sin documento en /roles/{uid}"}
+            </code>
+          </p>
           <Link to="/" className="back-link">
             ← Volver al inicio
           </Link>
@@ -227,7 +244,7 @@ function AdminPuestosPage() {
     );
   }
 
-  // --- Render normal si sí eres el súper admin ---
+  // --- Render normal si sí eres superAdmin ---
   return (
     <div className="container">
       <div className="card-shell">
@@ -242,8 +259,7 @@ function AdminPuestosPage() {
 
         {mensaje && <div className="panel-alert">{mensaje}</div>}
 
-        {/* Formulario para crear/actualizar un puesto */}
-        <form className="panel-form" onSubmit={handleSubmitForm}>
+                <form className="panel-form" onSubmit={handleSubmitForm}>
           <label className="panel-label">ID / slug del puesto</label>
           <input
             value={slug}
@@ -265,11 +281,34 @@ function AdminPuestosPage() {
             placeholder="Gorditas de guisos, tacos, etc."
           />
 
+          {/* 👇 nuevos campos */}
+          <label className="panel-label">Email del puesto</label>
+          <input
+            type="email"
+            value={emailPuesto}
+            onChange={(e) => setEmailPuesto(e.target.value)}
+            placeholder="ej. yolis@redi.mx"
+          />
+
+          <label className="panel-label">Password inicial del puesto</label>
+          <input
+            type="password"
+            value={passPuesto}
+            onChange={(e) => setPassPuesto(e.target.value)}
+            placeholder="******"
+          />
+
           <button
             type="submit"
-            disabled={guardando || !slug.trim() || !nombre.trim()}
+            disabled={
+              guardando ||
+              !slug.trim() ||
+              !nombre.trim() ||
+              !emailPuesto.trim() ||
+              !passPuesto
+            }
           >
-            {guardando ? "Guardando…" : "Guardar puesto"}
+            {guardando ? "Guardando…" : "Guardar puesto y usuario"}
           </button>
         </form>
 
@@ -306,49 +345,6 @@ function AdminPuestosPage() {
             ))}
           </div>
         )}
-
-        {/* --- NUEVA SECCIÓN: crear usuario de panel --- */}
-        <h3 className="panel-subtitle" style={{ marginTop: "2rem" }}>
-          Crear usuario para panel
-        </h3>
-        <p className="subtitle">
-          Crea aquí el usuario de Firebase Auth para la doña. Después copia el UID y
-          agrégalo al mapa <code>PANEL_OWNERS</code> de <code>PanelPage.jsx</code>.
-        </p>
-
-        <form className="panel-form" onSubmit={handleCrearUsuarioPanel}>
-          <label className="panel-label">Email del puesto</label>
-          <input
-            type="email"
-            value={nuevoUserEmail}
-            onChange={(e) => setNuevoUserEmail(e.target.value)}
-            placeholder="ej. yolis@redi.mx"
-          />
-
-          <label className="panel-label">Password inicial</label>
-          <input
-            type="password"
-            value={nuevoUserPass}
-            onChange={(e) => setNuevoUserPass(e.target.value)}
-            placeholder="******"
-          />
-
-          {nuevoUserError && (
-            <div className="panel-alert">{nuevoUserError}</div>
-          )}
-          {nuevoUserMsg && (
-            <div className="panel-alert">
-              {nuevoUserMsg}
-              {nuevoUserUid && (
-                <div style={{ marginTop: "0.25rem", fontSize: "0.85rem" }}>
-                  <strong>UID:</strong> <code>{nuevoUserUid}</code>
-                </div>
-              )}
-            </div>
-          )}
-
-          <button type="submit">Crear usuario de panel</button>
-        </form>
       </div>
     </div>
   );

@@ -10,92 +10,106 @@ import {
   observarAuth,
   loginConEmail,
   logout,
+  obtenerRol,
 } from "../firebaseClient";
 
 const ESTADOS = ["en-fila", "preparando", "listo", "entregado"];
 
-// 👇 UID del súper admin (tú)
-const SUPER_ADMIN_UID = "M3uCESuwQbhYW8ZLfoeKCuMX86Y8";
-
-// 👇 Mapa de quién puede ver cada panel (por ahora hardcodeado para emulador)
-const PANEL_OWNERS = {
-  Yolis1: "RxrRE6Zx3yj49FunV3d1pqMushF7",     // yolis@redi.mx
-  LasGueras1: "ejqfh2YAN6vrp5ThRHEORid4ksOaj" // lasgueras@redi.mx
-};
-
-function userPuedeVerPanel(user, slug) {
-  if (!user) return false;
-  if (user.uid === SUPER_ADMIN_UID) return true; // tú puedes ver todos
-  const ownerUid = PANEL_OWNERS[slug];
-  return ownerUid && ownerUid === user.uid;
-}
-
-// helper para manejar Timestamp / número / string
-function toJSDate(hora) {
-  if (!hora) return null;
-
-  if (typeof hora?.toDate === "function") {
-    return hora.toDate();
-  }
-  if (typeof hora?.seconds === "number") {
-    return new Date(hora.seconds * 1000);
-  }
-  return new Date(hora);
-}
-
 function PanelPage() {
-  const { slug } = useParams(); // ej. "Yolis1"
+  const { slug } = useParams(); // ej. "Takolandia1"
 
+  // pedidos
   const [pedidos, setPedidos] = useState([]);
-  const [nuevoCodigo, setNuevoCodigo] = useState("");
-  const [nuevaNota, setNuevaNota] = useState("");
-  const [filtroEstado, setFiltroEstado] = useState("todos");
-  const [guardando, setGuardando] = useState(false);
-  const [mensaje, setMensaje] = useState("");
+  const [cargandoPedidos, setCargandoPedidos] = useState(true);
 
-  // --- Auth ---
+  // auth + rol
   const [user, setUser] = useState(null);
+  const [rol, setRol] = useState(null);
   const [authListo, setAuthListo] = useState(false);
+  const [cargandoRol, setCargandoRol] = useState(true);
+
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPass, setLoginPass] = useState("");
   const [authError, setAuthError] = useState("");
 
-  // Escuchar sesión de Firebase Auth
+  // crear pedido manual desde el panel (opcional)
+  const [nuevoCodigo, setNuevoCodigo] = useState("");
+  const [nuevoNota, setNuevoNota] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState("");
+
+  // ---- Escuchar sesión y rol ----
   useEffect(() => {
-    const unsub = observarAuth((u) => {
-      console.log("[PanelPage] auth user:", u?.uid);
-      setUser(u || null);
+    const unsub = observarAuth(async (u) => {
+      setUser(u);
+
+      if (u) {
+        setCargandoRol(true);
+        try {
+          const r = await obtenerRol(u.uid);
+          setRol(r);
+        } catch (err) {
+          console.error("[PanelPage] error al obtener rol", err);
+          setRol(null);
+        } finally {
+          setCargandoRol(false);
+        }
+      } else {
+        setRol(null);
+        setCargandoRol(false);
+      }
+
       setAuthListo(true);
     });
-    return () => unsub && unsub();
+
+    return () => unsub();
   }, []);
 
-  // Escuchar todos los pedidos (incluyendo entregados y ocultos)
-  useEffect(() => {
-    if (!authListo) return;
-    if (!userPuedeVerPanel(user, slug)) return;
+  // helper: ¿el usuario actual puede manejar este panel?
+  const puedeVerPanel =
+    user &&
+    (rol?.superAdmin === true ||
+      (Array.isArray(rol?.panelPuestos) && rol.panelPuestos.includes(slug)));
 
+  // ---- Escuchar pedidos SOLO si tiene permiso ----
+  useEffect(() => {
+    if (!authListo || cargandoRol) return;
+    if (!puedeVerPanel) {
+      setPedidos([]);
+      setCargandoPedidos(false);
+      return;
+    }
+
+    setCargandoPedidos(true);
     const unsub = escucharPedidos(
       slug,
       { incluirEntregados: true, incluirOcultos: true },
-      (rows) => {
-        setPedidos(rows); // ya vienen ordenados por hora asc
+      (lista) => {
+        const ordenados = (lista || []).slice().sort((a, b) => {
+          const aHora = a.hora || "";
+          const bHora = b.hora || "";
+          return String(aHora).localeCompare(String(bHora));
+        });
+        setPedidos(ordenados);
+        setCargandoPedidos(false);
       }
     );
 
     return () => unsub && unsub();
-  }, [slug, user, authListo]);
+  }, [authListo, cargandoRol, puedeVerPanel, slug]);
+
+  // ---- Acciones de auth ----
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setAuthError("");
 
     try {
-      await loginConEmail(loginEmail, loginPass);
+      await loginConEmail(loginEmail.trim(), loginPass);
       setLoginPass("");
     } catch (err) {
       console.error("[PanelPage] error login", err);
-      setAuthError("Credenciales incorrectas");
+      setAuthError("Credenciales incorrectas.");
     }
   };
 
@@ -103,42 +117,50 @@ function PanelPage() {
     await logout();
   };
 
-  const handleCrear = async () => {
-    const codigoTrim = nuevoCodigo.trim();
-    if (!codigoTrim || guardando) return;
+  // ---- Acciones sobre pedidos ----
+
+  const handleCrearPedido = async (e) => {
+    e.preventDefault();
+    if (!nuevoCodigo.trim() || guardando) return;
 
     try {
       setGuardando(true);
-      await crearPedido(slug, {
-        codigo: codigoTrim,
-        nota: nuevaNota.trim(),
-      });
-      setNuevoCodigo("");
-      setNuevaNota("");
-      setMensaje("Pedido agregado ✔");
 
+      await crearPedido(slug, {
+        codigo: nuevoCodigo.trim(),
+        nota: nuevoNota.trim(),
+        estado: "en-fila",
+        visible: true,
+        creadoEn: new Date().toISOString(),
+      });
+
+      setNuevoCodigo("");
+      setNuevoNota("");
+      setMensaje("Pedido creado ✔");
       setTimeout(() => setMensaje(""), 2500);
     } catch (err) {
       console.error("[PanelPage] error al crear pedido", err);
-      setMensaje("Error al agregar pedido");
+      setMensaje("Error al crear pedido");
       setTimeout(() => setMensaje(""), 3000);
     } finally {
       setGuardando(false);
     }
   };
 
-  // Para que Enter en el input de código guarde
-  const handleSubmitForm = (e) => {
-    e.preventDefault();
-    handleCrear();
-  };
-
   const handleEstado = async (id, estado) => {
-    await actualizarEstado(slug, id, estado);
+    try {
+      await actualizarEstado(slug, id, estado);
+    } catch (err) {
+      console.error("[PanelPage] error al cambiar estado", err);
+    }
   };
 
   const handleMarcarEntregado = async (id) => {
-    await actualizarEstado(slug, id, "entregado");
+    try {
+      await actualizarEstado(slug, id, "entregado");
+    } catch (err) {
+      console.error("[PanelPage] error al marcar entregado", err);
+    }
   };
 
   const handleBorrar = async (id) => {
@@ -151,19 +173,14 @@ function PanelPage() {
     }
   };
 
-  // aplicar filtro en memoria
-  const pedidosFiltrados = pedidos.filter((p) =>
-    filtroEstado === "todos" ? true : p.estado === filtroEstado
-  );
+  // ---- Distintas pantallas según estado ----
 
-  // --- Pantallas según estado de auth ---
-
-  if (!authListo) {
+  if (!authListo || cargandoRol) {
     return (
       <div className="container">
         <div className="card-shell">
-          <h1>{slug}</h1>
-          <p className="subtitle">Verificando sesión…</p>
+          <h1>Panel de pedidos</h1>
+          <p className="subtitle">Verificando permisos…</p>
         </div>
       </div>
     );
@@ -173,9 +190,10 @@ function PanelPage() {
     return (
       <div className="container">
         <div className="card-shell">
-          <h1>{slug}</h1>
+          <h1>Panel de pedidos</h1>
           <p className="subtitle">
-            Inicia sesión para administrar este puesto.
+            Inicia sesión con tu usuario de panel para el puesto{" "}
+            <code>{slug}</code>.
           </p>
 
           <form className="panel-form" onSubmit={handleLogin}>
@@ -208,20 +226,24 @@ function PanelPage() {
     );
   }
 
-  if (!userPuedeVerPanel(user, slug)) {
+  if (!puedeVerPanel) {
     return (
       <div className="container">
         <div className="card-shell">
           <h1>Acceso restringido</h1>
           <p className="subtitle">
-            Tu usuario no tiene permiso para el panel de <strong>{slug}</strong>.
+            Tu usuario no tiene permiso para ver el panel de este puesto.
           </p>
           <p className="no-results">
             UID actual: <code>{user.uid}</code>
           </p>
-          <button type="button" className="panel-btn-small" onClick={handleLogout}>
-            Cerrar sesión
-          </button>
+          <p className="no-results">
+            Rol:{" "}
+            <code>
+              {rol ? JSON.stringify(rol) : "sin documento en /roles/{uid}"}
+            </code>
+          </p>
+
           <Link to="/" className="back-link">
             ← Volver al inicio
           </Link>
@@ -230,129 +252,117 @@ function PanelPage() {
     );
   }
 
-  // --- Render normal si sí tiene permiso ---
+  // ---- Render normal del panel ----
   return (
     <div className="container">
       <div className="card-shell">
-        <h1>{slug}</h1>
+        <h1>Panel de pedidos</h1>
         <p className="subtitle">
-          Panel del puesto (sesión iniciada como {user.email})
+          Puesto: <code>{slug}</code>
         </p>
 
         <div style={{ display: "flex", justifyContent: "space-between" }}>
           <Link to="/" className="back-link">
             ← Volver al inicio
           </Link>
-          <button
-            type="button"
-            className="panel-btn-small"
-            onClick={handleLogout}
-          >
-            Cerrar sesión
-          </button>
+          <button onClick={handleLogout}>Cerrar sesión</button>
         </div>
 
-        {/* Mensaje de feedback */}
         {mensaje && <div className="panel-alert">{mensaje}</div>}
 
-        {/* Formulario para agregar pedido */}
-        <form className="panel-form" onSubmit={handleSubmitForm}>
-          <label className="panel-label">Código del pedido</label>
+        {/* Formulario para crear pedido rápido */}
+        <h3 className="panel-subtitle" style={{ marginTop: "1.5rem" }}>
+          Crear pedido
+        </h3>
+        <form className="panel-form" onSubmit={handleCrearPedido}>
+          <label className="panel-label">Código / nombre del pedido</label>
           <input
             value={nuevoCodigo}
             onChange={(e) => setNuevoCodigo(e.target.value)}
-            placeholder="Ej. Carmen25"
+            placeholder="Ej. Mesa 4, Juan, Pedido 23"
           />
 
           <label className="panel-label">Nota (opcional)</label>
           <input
-            value={nuevaNota}
-            onChange={(e) => setNuevaNota(e.target.value)}
-            placeholder="sin crema, para llevar…"
+            value={nuevoNota}
+            onChange={(e) => setNuevoNota(e.target.value)}
+            placeholder="Sin cebolla, bien dorado, etc."
           />
 
-          <button
-            type="submit"
-            disabled={guardando || !nuevoCodigo.trim()}
-          >
+          <button type="submit" disabled={guardando || !nuevoCodigo.trim()}>
             {guardando ? "Guardando…" : "Agregar pedido"}
           </button>
         </form>
 
-        {/* Filtro por estado */}
-        <div className="panel-filtros">
-          <span className="panel-label">Ver:</span>
-          <select
-            value={filtroEstado}
-            onChange={(e) => setFiltroEstado(e.target.value)}
-          >
-            <option value="todos">Todos</option>
-            <option value="en-fila">En fila</option>
-            <option value="preparando">Preparando</option>
-            <option value="listo">Listo</option>
-            <option value="entregado">Entregados</option>
-          </select>
-        </div>
+        {/* Lista de pedidos */}
+        <h3 className="panel-subtitle" style={{ marginTop: "2rem" }}>
+          Pedidos en curso
+        </h3>
 
-        {/* Lista de pedidos existentes */}
-        <h3 className="panel-subtitle">Pedidos</h3>
-        <div className="panel-list">
-          {pedidosFiltrados.map((p) => {
-            const fecha = toJSDate(p.hora);
+        {cargandoPedidos && <p className="no-results">Cargando pedidos…</p>}
 
-            return (
+        {!cargandoPedidos && pedidos.length === 0 && (
+          <p className="no-results">No hay pedidos por ahora.</p>
+        )}
+
+        {!cargandoPedidos && pedidos.length > 0 && (
+          <div className="panel-list">
+            {pedidos.map((p) => (
               <div className="panel-pedido-row" key={p.id}>
                 <div className="panel-pedido-info">
                   <div className="panel-codigo">{p.codigo}</div>
-                  {p.nota && <div className="panel-nota">Nota: {p.nota}</div>}
-                  {fecha && (
-                    <div className="panel-hora">
-                      {fecha.toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                  {p.nota && (
+                    <div className="panel-nota">
+                      Nota: <span>{p.nota}</span>
                     </div>
                   )}
+                  {p.hora && (
+                    <div className="panel-hora">
+                      Hora: {formatearHora(p.hora)}
+                    </div>
+                  )}
+
+                  <div className="panel-estado">
+                    Estado: {estadoLegible(p.estado)}
+                  </div>
                 </div>
 
                 <div className="panel-actions">
                   <select
-                    value={p.estado}
+                    value={p.estado || "en-fila"}
                     onChange={(e) => handleEstado(p.id, e.target.value)}
                   >
-                    {ESTADOS.map((est) => (
-                      <option key={est} value={est}>
-                        {formatearEstado(est)}
+                    {ESTADOS.map((e) => (
+                      <option key={e} value={e}>
+                        {estadoLegible(e)}
                       </option>
                     ))}
                   </select>
 
-                  <button
-                    type="button"
-                    className="panel-btn-small"
-                    onClick={() => handleMarcarEntregado(p.id)}
-                  >
-                    Marcar entregado
-                  </button>
+                  {p.estado !== "entregado" && (
+                    <button
+                      type="button"
+                      onClick={() => handleMarcarEntregado(p.id)}
+                    >
+                      Marcar entregado
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    className="panel-btn-small panel-btn-danger"
-                    onClick={() => handleBorrar(p.id)}
-                  >
+                  <button type="button" onClick={() => handleBorrar(p.id)}>
                     Borrar
                   </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function formatearEstado(e) {
+// --- helper para mostrar el estado bonito ---
+function estadoLegible(e) {
   switch (e) {
     case "en-fila":
       return "En fila";
@@ -364,6 +374,20 @@ function formatearEstado(e) {
       return "Entregado";
     default:
       return e || "En fila";
+  }
+}
+
+function formatearHora(hora) {
+  try {
+    const d =
+      typeof hora?.toDate === "function" ? hora.toDate() : new Date(hora);
+
+    return d.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
   }
 }
 

@@ -2,56 +2,80 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // --------- Helpers generales ---------
     function isSignedIn() {
       return request.auth != null;
     }
 
-    // 👈 Tu UID de admin
-    function isSuperAdmin() {
-      return isSignedIn() &&
-             request.auth.uid == "lmaxiENjeqh0ZRLbOvjbalDnihqj";
+    // path al documento de rol del usuario actual
+    function rolePath() {
+      return /databases/$(database)/documents/roles/$(request.auth.uid);
     }
 
-    // --- PUESTOS ----------------------------------------------------------
+    // ¿es super admin?
+    function isSuperAdmin() {
+      return isSignedIn()
+        && exists(rolePath())
+        && get(rolePath()).data.superAdmin == true;
+    }
+
+    // ¿es dueña (o super admin) del puesto {slug}?
+    function isPanelOwner(slug) {
+      return isSignedIn()
+        && exists(rolePath())
+        && (
+          // super admin siempre tiene acceso
+          get(rolePath()).data.superAdmin == true
+          ||
+          // o bien el slug está en el arreglo panelPuestos
+          (
+            get(rolePath()).data.panelPuestos != null
+            && slug in get(rolePath()).data.panelPuestos
+          )
+        );
+    }
+
+    // --------- Colección roles ---------
+    match /roles/{uid} {
+      // Cada usuario puede leer sólo su doc de rol
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+
+      // El superAdmin puede crear/editar/borrar roles
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+
+    // --------- Puestos (Takolandia1, Yolis1, etc.) ---------
     match /puestos/{slug} {
 
-      // Cualquiera puede leer la lista de puestos
+      // Cualquiera puede leer info básica del puesto
       allow read: if true;
 
-      // Solo tú (super admin) puedes crear / editar / borrar puestos
+      // Crear / editar / borrar puestos: sólo super admin
       allow create, update, delete: if isSuperAdmin();
-      allow write: if isSuperAdmin();
     }
 
-    // --- PEDIDOS DE CADA PUESTO ------------------------------------------
-
-    // Función auxiliar: quién es dueño de qué slug (por ahora hardcodeado)
-    function isPanelOwner(slug) {
-      return isSignedIn() && (
-        isSuperAdmin() ||
-        (
-          // Yolis1 → yolis@redi.mx
-          slug == "Yolis1" &&
-          request.auth.uid == "RxrRE6Zx3yj49FunV3d1pqMushF7"
-        ) ||
-        (
-          // LasGueras1 → lasgueras@redi.mx
-          slug == "LasGueras1" &&
-          request.auth.uid == "ejqfh2YAN6vrp5ThRHEORid4ksOaj"
-        )
-      );
-    }
-
+    // --------- Pedidos dentro de cada puesto ---------
     match /puestos/{slug}/pedidos/{pedidoId} {
 
-      // Público: solo pedidos visibles
+      // Público:
+      //  - puede ver únicamente pedidos con visible == true
+      // Panel (dueña o super admin):
+      //  - puede ver TODOS los pedidos de su puesto
       allow read: if resource.data.visible == true || isPanelOwner(slug);
 
-      // Doña + super admin pueden crear / editar / borrar sus pedidos
-      allow write: if isPanelOwner(slug);
+      // Crear pedido:
+      //  - permitido para cualquiera (cliente que manda su pedido)
+      //    si quieres, luego lo afinamos con más validaciones
+      allow create: if true;
+
+      // Actualizar o borrar pedido:
+      //  - solo dueña del puesto o super admin
+      allow update, delete: if isPanelOwner(slug);
     }
 
-    // Bloquear todo lo demás
+    // --------- Bloquear todo lo demás ---------
     match /{document=**} {
       allow read, write: if false;
     }
