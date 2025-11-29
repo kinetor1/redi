@@ -23,6 +23,7 @@ firestore-debug.log*
 node_modules/
 functions/node_modules/
 redi-front/node_modules/
+emu-data/
 
 # ----------------------------
 # Build / dist

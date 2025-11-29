@@ -237,7 +237,7 @@ button:active {
 .panel-subtitle {
   margin-top: 1rem;
   margin-bottom: 0.5rem;
-  font-size: 0.9rem;
+  font-size: 1.05rem;
   color: #6d4c41;
 }
 
@@ -245,7 +245,7 @@ button:active {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  max-height: 280px;
+  max-height: 380px;
   overflow-y: auto;
 }
 
@@ -270,10 +270,91 @@ button:active {
   color: #8d6e63;
 }
 
+/* ====== AJUSTES PARA PANEL: pedidos en curso ====== */
+
+/* Contenedor de acciones en cada pedido */
+.panel-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+
+/* ✔ Dropdown más grande */
 .panel-actions select {
-  border: 1px solid #eedbc9;
-  border-radius: 8px;
-  padding: 0.3rem 0.4rem;
-  background: #fff;
-  font-size: 0.75rem;
+  width: 130px;          /* más ancho */
+  padding: 0.45rem 0.6rem;
+  font-size: 0.85rem;    /* más grande */
+  border-radius: 10px;
+}
+
+/* ✔ Botones más pequeños */
+.panel-actions button {
+  width: 130px;          /* más compacto */
+  padding: 0.45rem 0.6rem;
+  font-size: 0.75rem;    /* más chico */
+  border-radius: 999px;
+  margin-bottom: 0.2rem;
+}
+
+
+/* fila superior del puesto: alinea el botón a la derecha */
+.puesto-top-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+/* botón redondo para el iconito del panel */
+.icon-button {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+}
+
+.icon-button:hover {
+  background: var(--primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.12);
+}
+
+.icon-button:active {
+  transform: scale(0.97);
+}
+
+/* ==== Colores para tarjetas del PANEL según estado ==== */
+
+.panel-estado-en-fila {
+  border-left: 6px solid #e9c46a; /* amarillo */
+}
+
+.panel-estado-preparando {
+  border-left: 6px solid #2a9d8f; /* verde */
+}
+
+.panel-estado-listo {
+  border-left: 6px solid #2b9348; /* verde fuerte */
+}
+
+.panel-estado-entregado {
+  border-left: 6px solid #8d8d8d; /* gris para entregado */
+  opacity: 0.75; /* opcional: se ve más apagado */
+}
+
+/* Botón de cerrar sesión en el panel: más compacto */
+.logout-btn {
+  width: 60%;
+  max-width: 220px;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.95rem;
+  align-self: center;
 }

@@ -5,7 +5,7 @@ import "../App.css";
 import { escucharPedidos, obtenerPuesto } from "../firebaseClient";
 
 function PuestoPage() {
-  const { slug } = useParams();          // Takolandia1
+  const { slug } = useParams(); // Takolandia1
   const [pedidos, setPedidos] = useState([]);
   const [puesto, setPuesto] = useState(null);
   const [cargando, setCargando] = useState(true);
@@ -43,11 +43,30 @@ function PuestoPage() {
     console.log("[PuestoPage] state puesto cambió:", puesto);
   }, [puesto]);
 
+  const handleIrAPanel = (event) => {
+    const ok = window.confirm("Ingresar con las credenciales del puesto?");
+    if (!ok) {
+      event.preventDefault();
+    }
+  };
+
   const titulo = puesto?.nombre || slug;
 
   return (
     <div className="container">
       <div className="card-shell">
+        {/* fila superior: botón del panel en la esquina derecha */}
+        <div className="puesto-top-row">
+          <Link
+            to={`/panel/${slug}`}
+            className="icon-button"
+            onClick={handleIrAPanel}
+            aria-label="Abrir panel del puesto"
+          >
+            {/* aquí puedes cambiar el emoji por ✏️, 👤, etc. */}
+            ✏️
+          </Link>
+        </div>
         <h1>{titulo}</h1>
         <p className="subtitle">
           {puesto?.descripcion || "Pedidos de este puesto"}
@@ -57,18 +76,13 @@ function PuestoPage() {
           ← Volver a buscar
         </Link>
 
-        {/* 👇 Nuevo botón para que la doña abra el panel */}
-        <div style={{ marginTop: "0.5rem", marginBottom: "1rem" }}>
-          <Link to={`/panel/${slug}`} className="back-link">
-            Soy el puesto → abrir panel
-          </Link>
-        </div>
-
         <div className="pedidos-list">
           {cargando && <p className="no-results">Cargando pedidos…</p>}
 
           {!cargando && pedidos.length === 0 && (
-            <p className="no-results">Todavía no hay pedidos para este puesto.</p>
+            <p className="no-results">
+              Todavía no hay pedidos para este puesto.
+            </p>
           )}
 
           {pedidos.map((p) => (

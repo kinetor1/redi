@@ -85,11 +85,37 @@ function PanelPage() {
       slug,
       { incluirEntregados: true, incluirOcultos: true },
       (lista) => {
+        const pesoEstado = {
+          "en-fila": 1,
+          preparando: 2,
+          listo: 3,
+          entregado: 4,
+        };
+
         const ordenados = (lista || []).slice().sort((a, b) => {
-          const aHora = a.hora || "";
-          const bHora = b.hora || "";
-          return String(aHora).localeCompare(String(bHora));
+          const pa = pesoEstado[a.estado] ?? 99;
+          const pb = pesoEstado[b.estado] ?? 99;
+
+          // 1) Orden por estado
+          if (pa !== pb) return pa - pb;
+
+          // 2) Dentro del mismo estado, ordenar por hora
+          const getMs = (h) => {
+            if (!h) return 0;
+            try {
+              const d =
+                typeof h?.toDate === "function" ? h.toDate() : new Date(h);
+              return d.getTime();
+            } catch {
+              return 0;
+            }
+          };
+
+          const aMs = getMs(a.hora);
+          const bMs = getMs(b.hora);
+          return aMs - bMs;
         });
+
         setPedidos(ordenados);
         setCargandoPedidos(false);
       }
@@ -261,11 +287,20 @@ function PanelPage() {
           Puesto: <code>{slug}</code>
         </p>
 
-        <div style={{ display: "flex", justifyContent: "space-between" }}>
-          <Link to="/" className="back-link">
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+          }}
+        >
+          <button className="logout-btn" onClick={handleLogout}>
+            Cerrar sesión
+          </button>
+
+          <Link to="/" className="back-link" style={{ marginTop: "0.5rem" }}>
             ← Volver al inicio
           </Link>
-          <button onClick={handleLogout}>Cerrar sesión</button>
         </div>
 
         {mensaje && <div className="panel-alert">{mensaje}</div>}
@@ -308,7 +343,12 @@ function PanelPage() {
         {!cargandoPedidos && pedidos.length > 0 && (
           <div className="panel-list">
             {pedidos.map((p) => (
-              <div className="panel-pedido-row" key={p.id}>
+              <div
+                className={`panel-pedido-row panel-estado-${
+                  p.estado || "en-fila"
+                }`}
+                key={p.id}
+              >
                 <div className="panel-pedido-info">
                   <div className="panel-codigo">{p.codigo}</div>
                   {p.nota && (
